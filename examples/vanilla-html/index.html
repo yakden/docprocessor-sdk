@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocProcessor — Vanilla Example</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; }
+    h1 { margin-bottom: 20px; }
+
+    #drop-zone {
+      border: 2px dashed #ccc; border-radius: 8px; padding: 40px;
+      text-align: center; cursor: pointer; transition: all 0.2s;
+    }
+    #drop-zone.dp-dragover { border-color: #3b82f6; background: #eff6ff; }
+
+    .dp-progress { background: #e0e0e0; border-radius: 4px; height: 8px; margin: 16px 0; overflow: hidden; }
+    .dp-progress-bar { background: #3b82f6; }
+    .dp-progress-label { font-size: 14px; color: #666; margin-top: 4px; }
+
+    #progress-section { display: none; margin-top: 20px; }
+    #result-section { display: none; margin-top: 20px; }
+
+    .dp-result-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .dp-result-tab { padding: 4px 12px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; background: transparent; }
+    .dp-result-tab.dp-active { background: #3b82f6; color: white; }
+    .dp-table { border-collapse: collapse; width: 100%; }
+    .dp-table th, .dp-table td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; }
+    .dp-result-metadata { overflow: auto; font-size: 13px; background: #f5f5f5; padding: 12px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>DocProcessor SDK — Vanilla Example</h1>
+
+  <div id="drop-zone">
+    <p>Drag & drop a document here, or click to browse</p>
+    <p style="margin-top: 8px; font-size: 12px; color: #aaa;">Supports: PDF, Word, Excel, Images</p>
+  </div>
+
+  <div id="progress-section">
+    <div id="progress-container"></div>
+    <div id="progress-status"></div>
+  </div>
+
+  <div id="result-section">
+    <h2 id="result-title"></h2>
+    <div id="result-container"></div>
+    <button id="reset-btn" style="margin-top: 12px;">Upload another</button>
+  </div>
+
+  <!-- UMD build (in production, use CDN) -->
+  <script type="module">
+    import { DocProcessorClient, createDropZone, createProgressBar, createResultRenderer } from '@docprocessor/vanilla';
+
+    const API_URL = 'http://localhost:8888/api';
+
+    const client = new DocProcessorClient({ baseUrl: API_URL });
+
+    // Set up drop zone
+    const dropZone = document.getElementById('drop-zone');
+    const progressSection = document.getElementById('progress-section');
+    const resultSection = document.getElementById('result-section');
+
+    const progressBar = createProgressBar(document.getElementById('progress-container'));
+    const resultRenderer = createResultRenderer(document.getElementById('result-container'));
+
+    createDropZone(dropZone, async (files) => {
+      const file = files[0];
+      dropZone.style.display = 'none';
+      progressSection.style.display = 'block';
+      resultSection.style.display = 'none';
+
+      try {
+        const result = await client.processFile(file, {
+          onProgress: (p) => {
+            const labels = {
+              hashing: 'Hashing...',
+              checking_cache: 'Checking cache...',
+              uploading: `Uploading (${p.progressPercent.toFixed(0)}%)`,
+              queued: `In queue (position ${p.position ?? '?'})`,
+              processing: `Processing: ${p.stage ?? ''}`,
+              complete: 'Done!',
+              error: `Error: ${p.detail ?? ''}`,
+            };
+            progressBar.update(p.progressPercent, labels[p.phase] ?? p.phase);
+            document.getElementById('progress-status').textContent = labels[p.phase] ?? '';
+          },
+        });
+
+        progressSection.style.display = 'none';
+        resultSection.style.display = 'block';
+        document.getElementById('result-title').textContent = `Result (${result.type})`;
+        resultRenderer.render(result);
+      } catch (err) {
+        document.getElementById('progress-status').textContent = `Error: ${err.message}`;
+      }
+    }, { accept: '.pdf,.docx,.xlsx,.png,.jpg' });
+
+    // Reset button
+    document.getElementById('reset-btn').addEventListener('click', () => {
+      resultSection.style.display = 'none';
+      dropZone.style.display = '';
+      progressBar.update(0, '');
+    });
+  </script>
+</body>
+</html>
